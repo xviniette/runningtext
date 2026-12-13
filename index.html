@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Running Text</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { background: var(--bg, #000); color: var(--fg, #fff); }
+  .hidden { display: none !important; }
+
+  #stage { position: fixed; inset: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
+  #stage:not(.ui) { cursor: none; }
+  #text { position: absolute; top: 50%; left: 0; white-space: pre; font-weight: 900; line-height: 1; font-size: 75vh; font-size: 75dvh; will-change: transform; }
+  #controls { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 2px; opacity: 0; pointer-events: none; transition: opacity .4s; }
+  #stage.ui #controls { opacity: .35; pointer-events: auto; }
+  #stage.ui #controls:hover { opacity: .8; }
+  #controls button { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+  #controls svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  html.fs .i-enter, html:not(.fs) .i-exit { display: none; }
+
+  #editor { position: fixed; inset: 0; display: flex; justify-content: center; padding: 24px; background: #111; color: #eee; overflow: auto; }
+  #editor > div { width: min(560px, 100%); margin: auto 0; display: flex; flex-direction: column; gap: 28px; }
+  form { display: flex; flex-direction: column; gap: 18px; }
+  h1 { font-size: 28px; font-weight: 900; letter-spacing: -0.02em; }
+  h2 { font-size: 14px; font-weight: 600; color: #aaa; margin-bottom: 10px; }
+  label { display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #aaa; }
+  textarea { font: inherit; font-size: 20px; color: #fff; background: #1d1d1d; border: 1px solid #333; border-radius: 12px; padding: 14px; min-height: 110px; resize: vertical; outline: none; }
+  textarea:focus { border-color: #666; }
+  .row { display: flex; gap: 12px; }
+  .row > * { flex: 1; }
+  input[type=range] { width: 100%; accent-color: #fff; }
+  input[type=color] { width: 100%; height: 44px; border: 1px solid #333; border-radius: 10px; background: #1d1d1d; padding: 4px; cursor: pointer; }
+  .btn { font: inherit; font-size: 17px; font-weight: 800; padding: 14px; border: 1px solid #fff; border-radius: 12px; background: #fff; color: #000; cursor: pointer; }
+  .btn.ghost { background: transparent; color: #fff; border-color: #444; }
+  .btn:active { transform: scale(0.98); }
+  #saved { display: flex; flex-direction: column; gap: 8px; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 0 6px 0 14px; min-height: 52px; border: 1px solid #333; border-radius: 12px; cursor: pointer; font-weight: 800; font-size: 18px; }
+  .item:hover { border-color: #777; }
+  .item b { font-size: 12px; opacity: .55; }
+  .item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item button { width: 40px; height: 40px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: 22px; opacity: .6; cursor: pointer; }
+  .item button:hover { opacity: 1; }
+  p { font-size: 13px; color: #777; line-height: 1.6; }
+  code { color: #bbb; word-break: break-all; }
+</style>
+</head>
+<body>
+<div id="stage" class="hidden">
+  <div id="text"></div>
+  <div id="controls">
+    <button id="c-prev" title="Précédent (←)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button id="c-edit" title="Éditer (Échap)"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>
+    <button id="c-fs" title="Plein écran (F)">
+      <svg class="i-enter" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      <svg class="i-exit" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+    </button>
+    <button id="c-next" title="Suivant (→)"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+</div>
+
+<div id="editor" class="hidden">
+  <div>
+    <form id="form">
+      <h1>Running Text</h1>
+      <label>Texte
+        <textarea id="f-text" required placeholder="Ton message…"></textarea>
+      </label>
+      <label><span>Vitesse : <span id="f-speed-val"></span></span>
+        <input id="f-speed" type="range" min="1" max="10" step="0.5">
+      </label>
+      <div class="row">
+        <label>Texte <input id="f-color" type="color"></label>
+        <label>Fond <input id="f-bg" type="color"></label>
+      </div>
+      <div class="row">
+        <button id="f-save" class="btn ghost" type="button">Enregistrer</button>
+        <button class="btn" type="submit">Lancer ▶</button>
+      </div>
+    </form>
+
+    <section id="saved-box">
+      <h2>Textes enregistrés</h2>
+      <div id="saved"></div>
+    </section>
+
+    <p>Tap sur le texte : contrôles · Swipe ou ← → : texte suivant · 1–9 : texte enregistré · F ou double-clic : plein écran · Échap : éditer<br>
+      <span id="ios-hint" class="hidden">Plein écran sur iPhone : Partager → « Sur l'écran d'accueil ».<br></span>
+      Par URL : <code>?text=Bonjour&amp;speed=5&amp;color=yellow&amp;bg=000</code></p>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const stage = $('stage'), el = $('text'), editor = $('editor');
+const DEFAULTS = { speed: 5, color: '#ffffff', bg: '#000000' };
+const KEY = 'runningtext:saved';
+const doc = document, root = doc.documentElement;
+const fsEnabled = doc.fullscreenEnabled || doc.webkitFullscreenEnabled;
+
+const toHex = v => {
+  if (!v) return null;
+  if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(v)) v = '#' + v;
+  if (!CSS.supports('color', v)) return null;
+  const ctx = doc.createElement('canvas').getContext('2d');
+  ctx.fillStyle = v;
+  return ctx.fillStyle.startsWith('#') ? ctx.fillStyle : null;
+};
+
+const params = new URLSearchParams(location.search);
+const state = {
+  text: params.get('text') || '',
+  speed: Math.min(Math.max(+params.get('speed') || DEFAULTS.speed, 0.1), 50),
+  color: toHex(params.get('color')) || DEFAULTS.color,
+  bg: toHex(params.get('bg')) || DEFAULTS.bg,
+};
+
+let saved = [];
+try { saved = JSON.parse(localStorage.getItem(KEY)) || []; } catch {}
+const persist = () => localStorage.setItem(KEY, JSON.stringify(saved));
+
+let x = 0, last = 0, width = 0, em = 0, running = false, lock = null, hideTimer;
+
+const measure = () => { width = el.offsetWidth; em = Number.parseFloat(getComputedStyle(el).fontSize); };
+
+const frame = t => {
+  if (!running) return;
+  const dt = last ? Math.min((t - last) / 1000, 0.1) : 0;
+  last = t;
+  // speed 1 = 0.3 em/s
+  x -= state.speed * 0.3 * em * dt;
+  if (x < -width) x = innerWidth;
+  el.style.transform = `translate3d(${x}px,-50%,0)`;
+  requestAnimationFrame(frame);
+};
+
+const keepAwake = async () => {
+  try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+};
+
+const isFs = () => !!(doc.fullscreenElement || doc.webkitFullscreenElement);
+const toggleFs = () => {
+  const p = isFs()
+    ? (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc)
+    : (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+  p?.catch?.(() => {});
+};
+
+const showControls = () => {
+  stage.classList.add('ui');
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => stage.classList.remove('ui'), 2000);
+};
+
+const writeUrl = () => {
+  const p = new URLSearchParams({ text: state.text });
+  if (state.speed !== DEFAULTS.speed) p.set('speed', state.speed);
+  if (state.color !== DEFAULTS.color) p.set('color', state.color.slice(1));
+  if (state.bg !== DEFAULTS.bg) p.set('bg', state.bg.slice(1));
+  history.replaceState(null, '', '?' + p);
+};
+
+const play = () => {
+  el.textContent = state.text.split('\n').map(l => l.trim()).filter(Boolean).join('   ');
+  root.style.setProperty('--fg', state.color);
+  root.style.setProperty('--bg', state.bg);
+  doc.querySelector('meta[name=theme-color]').content = state.bg;
+  $('c-prev').classList.toggle('hidden', !saved.length);
+  $('c-next').classList.toggle('hidden', !saved.length);
+  editor.classList.add('hidden');
+  stage.classList.remove('hidden');
+  measure();
+  x = innerWidth;
+  last = 0;
+  if (!running) { running = true; requestAnimationFrame(frame); }
+  keepAwake();
+};
+
+const use = item => { Object.assign(state, item); writeUrl(); play(); };
+
+const step = dir => {
+  if (!saved.length) return;
+  let i = saved.findIndex(s => s.text === state.text);
+  if (i < 0) i = dir > 0 ? -1 : 0;
+  use(saved[(i + dir + saved.length) % saved.length]);
+};
+
+const renderSaved = () => {
+  $('saved').replaceChildren(...saved.map((s, i) => {
+    const item = doc.createElement('div');
+    item.className = 'item';
+    item.style.background = s.bg;
+    item.style.color = s.color;
+    const num = doc.createElement('b');
+    num.textContent = i < 9 ? i + 1 : '';
+    const label = doc.createElement('span');
+    label.textContent = s.text;
+    const del = doc.createElement('button');
+    del.type = 'button';
+    del.title = 'Supprimer';
+    del.textContent = '×';
+    del.onclick = e => { e.stopPropagation(); saved.splice(i, 1); persist(); renderSaved(); };
+    item.onclick = () => use(s);
+    item.append(num, label, del);
+    return item;
+  }));
+  $('saved-box').classList.toggle('hidden', !saved.length);
+};
+
+const readForm = () => ({
+  text: $('f-text').value.trim(),
+  speed: +$('f-speed').value,
+  color: $('f-color').value,
+  bg: $('f-bg').value,
+});
+
+const edit = () => {
+  running = false;
+  lock?.release(); lock = null;
+  $('f-text').value = state.text;
+  $('f-speed').value = state.speed;
+  $('f-speed-val').textContent = state.speed;
+  $('f-color').value = state.color;
+  $('f-bg').value = state.bg;
+  renderSaved();
+  stage.classList.add('hidden');
+  editor.classList.remove('hidden');
+  $('f-text').focus();
+};
+
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const item = readForm();
+  if (item.text) use(item);
+});
+
+$('f-save').addEventListener('click', e => {
+  const item = readForm();
+  if (!item.text) return $('f-text').focus();
+  const i = saved.findIndex(s => s.text === item.text);
+  if (i < 0) saved.push(item);
+  else saved[i] = item;
+  persist();
+  renderSaved();
+  e.target.textContent = 'Enregistré ✓';
+  setTimeout(() => e.target.textContent = 'Enregistrer', 1200);
+});
+
+$('f-speed').addEventListener('input', e => $('f-speed-val').textContent = e.target.value);
+$('f-text').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('form').requestSubmit();
+});
+
+$('c-prev').onclick = () => step(-1);
+$('c-next').onclick = () => step(1);
+$('c-edit').onclick = edit;
+$('c-fs').onclick = toggleFs;
+$('c-fs').classList.toggle('hidden', !fsEnabled);
+$('ios-hint').classList.toggle('hidden', !!fsEnabled);
+
+let sx = null, sy = 0;
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('#controls')) return;
+  sx = e.clientX; sy = e.clientY;
+});
+stage.addEventListener('pointerup', e => {
+  if (sx === null) return;
+  const dx = e.clientX - sx, dy = e.clientY - sy;
+  sx = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+  else showControls();
+});
+stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') showControls(); });
+stage.addEventListener('dblclick', e => { if (fsEnabled && !e.target.closest('#controls')) toggleFs(); });
+
+addEventListener('keydown', e => {
+  if (!running || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'escape' || k === 'e') edit();
+  else if (k === 'f' && fsEnabled) toggleFs();
+  else if (k === 'arrowright') step(1);
+  else if (k === 'arrowleft') step(-1);
+  else if (/^[1-9]$/.test(k) && saved[k - 1]) use(saved[k - 1]);
+});
+
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
+  doc.addEventListener(ev, () => root.classList.toggle('fs', isFs()));
+}
+addEventListener('resize', measure);
+doc.addEventListener('visibilitychange', () => {
+  if (running && doc.visibilityState === 'visible') keepAwake();
+});
+
+state.text ? play() : edit();
+</script>
+</body>
+</html>
