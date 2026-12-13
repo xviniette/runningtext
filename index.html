@@ -7,6 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Running Text">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Running Text</title>
 <style>
   * { box-sizing: border-box; margin: 0; }
@@ -24,7 +28,7 @@
   #controls svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   html.fs .i-enter, html:not(.fs) .i-exit { display: none; }
 
-  #editor { position: fixed; inset: 0; display: flex; justify-content: center; padding: 24px; background: #111; color: #eee; overflow: auto; }
+  #editor { position: fixed; inset: 0; display: flex; justify-content: center; padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); background: #111; color: #eee; overflow: auto; }
   #editor > div { width: min(560px, 100%); margin: auto 0; display: flex; flex-direction: column; gap: 28px; }
   form { display: flex; flex-direction: column; gap: 18px; }
   h1 { font-size: 28px; font-weight: 900; letter-spacing: -0.02em; }
@@ -102,6 +106,7 @@ const DEFAULTS = { speed: 5, color: '#ffffff', bg: '#000000' };
 const KEY = 'runningtext:saved';
 const doc = document, root = doc.documentElement;
 const fsEnabled = doc.fullscreenEnabled || doc.webkitFullscreenEnabled;
+const installed = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 
 const toHex = v => {
   if (!v) return null;
@@ -261,7 +266,7 @@ $('c-next').onclick = () => step(1);
 $('c-edit').onclick = edit;
 $('c-fs').onclick = toggleFs;
 $('c-fs').classList.toggle('hidden', !fsEnabled);
-$('ios-hint').classList.toggle('hidden', !!fsEnabled);
+$('ios-hint').classList.toggle('hidden', !!fsEnabled || installed);
 
 let sx = null, sy = 0;
 stage.addEventListener('pointerdown', e => {
@@ -297,6 +302,8 @@ doc.addEventListener('visibilitychange', () => {
 });
 
 state.text ? play() : edit();
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
 </script>
 </body>
 </html>
